@@ -18,11 +18,32 @@ O IMDb não oferece uma API pública gratuita, e a busca interna do imdb.com nã
 
 Na primeira vez, peça uma chave gratuita em <https://www.omdbapi.com/apikey.aspx> (plano FREE, até 1.000 consultas por dia), ative pelo link do e-mail e cole no quadro amarelo do site. A chave fica salva só no seu navegador.
 
-A lista fica salva no `localStorage` do navegador. Use o backup em JSON para levar a lista para outro navegador ou computador.
+## Onde a lista fica salva
+
+- **Com login do Google**: na nuvem, no Firebase (Firestore), em `usuarios/{seu-id}/itens`. A mesma lista aparece em qualquer navegador ou aparelho. Na primeira vez que você entra, os títulos que estavam só no navegador são enviados para a nuvem.
+- **Sem login** (ou se `firebase-config.js` estiver vazio): no `localStorage` do navegador.
+
+### Configurar o Firebase
+
+1. Crie um projeto em <https://console.firebase.google.com>.
+2. *Authentication* → ative o provedor **Google** e, em *Configurações → Domínios autorizados*, adicione o domínio do site (ex.: `sandrabordini2.github.io`).
+3. *Firestore Database* → crie o banco em modo produção e publique estas regras, que deixam cada pessoa ver e editar só a própria lista:
+
+```
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /usuarios/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
+```
+
+4. *Configurações do projeto → Seus apps → Web*: copie o `firebaseConfig` para o arquivo `firebase-config.js`.
 
 ## Como usar
 
-É um site estático (HTML, CSS e JavaScript, sem instalação):
+É um site estático (HTML, CSS e JavaScript), publicado no GitHub Pages: em *Settings → Pages*, *Deploy from a branch*, branch `main`, pasta `/ (root)`.
 
-- **Localmente**: abra o arquivo `index.html` no navegador.
-- **Online grátis (GitHub Pages)**: em *Settings → Pages*, escolha *Deploy from a branch*, branch `main`, pasta `/ (root)`. O site fica em `https://<seu-usuario>.github.io/<repositorio>/`. No plano gratuito do GitHub, o Pages exige que o repositório seja público.
+Para rodar no computador, use um servidor local (por causa dos módulos JavaScript, abrir o `index.html` direto com dois cliques não funciona), por exemplo: `python3 -m http.server` e abra <http://localhost:8000>.

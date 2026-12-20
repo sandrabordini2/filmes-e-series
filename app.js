@@ -1,9 +1,10 @@
-'use strict';
+import * as nuvem from './nuvem.js';
 
 /* ============================================================
  * Minha Estante — filmes e séries assistidos e para assistir
  * Dados de títulos: IMDb, via OMDb API (busca e detalhes pelo ID "tt…").
- * Lista salva no localStorage do navegador.
+ * Lista salva na nuvem (Firebase/Firestore) quando você entra com
+ * o Google; sem login, fica no localStorage do navegador.
  * ============================================================ */
 
 const CHAVE_DADOS = 'estante.itens.v1';
@@ -45,13 +46,31 @@ function carregar() {
   }
 }
 
-function salvar() {
-  localStorage.setItem(CHAVE_DADOS, JSON.stringify(itens));
+let usuario = null; // usuário do Google logado (ou null = modo local)
+
+/* Salva a lista. Logado: grava na nuvem só os títulos alterados (ids).
+ * Sem login: grava a lista inteira no navegador. */
+function salvar(...ids) {
+  if (usuario) {
+    ids.forEach((id) => {
+      const it = itens.find((i) => i.imdbId === id);
+      if (it) nuvem.salvarItem(it);
+    });
+  } else {
+    localStorage.setItem(CHAVE_DADOS, JSON.stringify(itens));
+  }
   atualizarContadores();
 }
 
 function chaveOmdb() {
   return (localStorage.getItem(CHAVE_OMDB) || '').trim();
+}
+
+function definirChaveOmdb(valor, sincronizar = true) {
+  localStorage.setItem(CHAVE_OMDB, (valor || '').trim());
+  [$('#omdb-key'), $('#omdb-key-topo')].forEach((o) => { o.value = chaveOmdb(); });
+  $('#aviso-chave').hidden = !!chaveOmdb();
+  if (sincronizar && usuario) nuvem.salvarPreferencias({ omdbKey: chaveOmdb() });
 }
 
 /* ---------- Busca: OMDb API (dados do IMDb, pelo ID "tt…") ---------- */
@@ -196,14 +215,14 @@ async function adicionar(r, lista) {
     detalhes: null,
   };
   itens.unshift(novo);
-  salvar();
+  salvar(novo.imdbId);
   abrirAba(lista);
   renderResultados(ultimosResultados);
 
   const det = await buscarDetalhes(r.imdbId);
   if (det) {
     novo.detalhes = det;
-    salvar();
+    salvar(novo.imdbId);
     renderLista();
   }
 }
@@ -212,13 +231,14 @@ function atualizarItem(imdbId, mudancas) {
   const it = itens.find((i) => i.imdbId === imdbId);
   if (!it) return;
   Object.assign(it, mudancas);
-  salvar();
+  salvar(imdbId);
 }
 
 function remover(imdbId) {
   const it = itens.find((i) => i.imdbId === imdbId);
   if (!it) return;
   itens = itens.filter((i) => i.imdbId !== imdbId);
+  if (usuario) nuvem.apagarItem(imdbId);
   salvar();
   renderLista();
   renderResultados(ultimosResultados);
@@ -228,7 +248,7 @@ function mover(imdbId) {
   const it = itens.find((i) => i.imdbId === imdbId);
   if (!it) return;
   it.lista = it.lista === 'assistido' ? 'quero' : 'assistido';
-  salvar();
+  salvar(imdbId);
   renderLista();
   renderResultados(ultimosResultados);
 }
@@ -359,9 +379,9 @@ async function completarDetalhes() {
   const pendentes = itens.filter((i) => !i.detalhes);
   for (const it of pendentes) {
     const det = await buscarDetalhes(it.imdbId);
-    if (det) it.detalhes = det;
+    if (det) { it.detalhes = det; salvar(it.imdbId); }
   }
-  if (pendentes.length) { salvar(); renderLista(); }
+  if (pendentes.length) renderLista();
 }
 
 /* ---------- backup ---------- */
@@ -391,7 +411,7 @@ function importar(ev) {
         nota: Math.max(0, Math.min(5, Number(d.nota) || 0)),
       }));
       itens = [...porId.values()];
-      salvar();
+      salvar(...validos.map((d) => d.imdbId));
       renderLista();
       alert(`${validos.length} título(s) importado(s).`);
     } catch {
@@ -410,17 +430,13 @@ function iniciar() {
   $('#ordem').addEventListener('change', renderLista);
   $('#filtro-texto').addEventListener('input', renderLista);
 
-  const camposKey = [$('#omdb-key'), $('#omdb-key-topo')];
-  camposKey.forEach((c) => {
-    c.value = chaveOmdb();
+  [$('#omdb-key'), $('#omdb-key-topo')].forEach((c) => {
     c.addEventListener('change', () => {
-      localStorage.setItem(CHAVE_OMDB, c.value.trim());
-      camposKey.forEach((o) => { o.value = c.value.trim(); });
-      $('#aviso-chave').hidden = !!chaveOmdb();
+      definirChaveOmdb(c.value);
       completarDetalhes();
     });
   });
-  $('#aviso-chave').hidden = !!chaveOmdb();
+  definirChaveOmdb(chaveOmdb(), false);
 
   $('#btn-exportar').addEventListener('click', exportar);
   $('#input-importar').addEventListener('change', importar);
@@ -428,6 +444,72 @@ function iniciar() {
   atualizarContadores();
   abrirAba('assistido');
   completarDetalhes();
+  iniciarConta();
+}
+
+/* ---------- conta Google + nuvem ---------- */
+function mostrarAviso(texto) {
+  const el = $('#aviso-nuvem');
+  el.textContent = texto;
+  el.hidden = !texto;
+}
+
+function iniciarConta() {
+  const caixa = $('#conta');
+  if (!nuvem.configurado()) {
+    caixa.hidden = true;
+    return;
+  }
+  caixa.hidden = false;
+  $('#btn-entrar').addEventListener('click', async () => {
+    try { await nuvem.entrar(); } catch (e) {
+      console.error(e);
+      mostrarAviso('Não foi possível entrar com o Google. Tente de novo.');
+    }
+  });
+  $('#btn-sair').addEventListener('click', () => nuvem.sair());
+
+  nuvem.aoMudarUsuario(async (u) => {
+    $('#btn-entrar').hidden = !!u;
+    $('#usuario').hidden = !u;
+    if (!u) {
+      usuario = null;
+      itens = carregar();
+      mostrarAviso('Sem login, a lista fica só neste navegador. Entre com o Google para salvar na nuvem.');
+      atualizarContadores();
+      renderLista();
+      renderResultados(ultimosResultados);
+      return;
+    }
+    $('#nome-usuario').textContent = u.displayName || u.email || 'Conta conectada';
+    mostrarAviso('Carregando sua lista da nuvem…');
+    try {
+      const [daNuvem, prefs] = await Promise.all([nuvem.carregarItens(), nuvem.carregarPreferencias()]);
+      usuario = u;
+
+      // Envia para a nuvem o que estava só neste navegador (uma única vez)
+      const locais = carregar();
+      const ids = new Set(daNuvem.map((i) => i.imdbId));
+      const novos = locais.filter((i) => !ids.has(i.imdbId));
+      if (novos.length) await nuvem.salvarVarios(novos);
+      localStorage.removeItem(CHAVE_DADOS);
+      itens = [...daNuvem, ...novos];
+
+      if (prefs.omdbKey && !chaveOmdb()) definirChaveOmdb(prefs.omdbKey, false);
+      else if (chaveOmdb() && prefs.omdbKey !== chaveOmdb()) nuvem.salvarPreferencias({ omdbKey: chaveOmdb() });
+
+      mostrarAviso(novos.length ? `☁️ ${novos.length} título(s) deste navegador foram enviados para a nuvem.` : '');
+      if (novos.length) setTimeout(() => mostrarAviso(''), 6000);
+      atualizarContadores();
+      renderLista();
+      renderResultados(ultimosResultados);
+      completarDetalhes();
+    } catch (e) {
+      console.error(e);
+      usuario = null;
+      mostrarAviso('Não foi possível acessar a nuvem. Confira as regras do Firestore e tente de novo.');
+    }
+  });
 }
 
 iniciar();

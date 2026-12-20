@@ -10,6 +10,11 @@
   <header class="topo">
     <h1>🎬 Minha Estante</h1>
     <p class="sub">Organize os filmes e séries que você assistiu e os que quer assistir</p>
+    <div id="conta" class="conta" hidden>
+      <button id="btn-entrar" type="button" class="primario">Entrar com Google</button>
+      <span id="usuario" hidden>☁️ <span id="nome-usuario"></span> · <button id="btn-sair" type="button" class="link">Sair</button></span>
+    </div>
+    <p id="aviso-nuvem" class="aviso-nuvem" hidden></p>
   </header>
 
   <main>
@@ -70,7 +75,7 @@
         </div>
       </div>
     </details>
-    <p>Dados de títulos: IMDb, via OMDb API. Sua lista fica salva neste navegador.</p>
+    <p>Dados de títulos: IMDb, via OMDb API. Com login do Google, sua lista fica salva na nuvem (Firebase).</p>
   </footer>
 
   <template id="tpl-item">
@@ -98,6 +103,6 @@
     </article>
   </template>
 
-  <script src="app.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>
