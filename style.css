@@ -94,7 +94,7 @@ button.perigo:hover { border-color: var(--perigo); color: var(--perigo); }
 .estrela { background: none; border: none; padding: 0 2px; font-size: 1.5rem; color: #4a4f5c; line-height: 1; }
 .estrela.cheia { color: var(--destaque); }
 .estrela:hover { border: none; transform: scale(1.12); }
-.acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.acoes { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .acoes button { font-size: .85rem; padding: 6px 10px; }
 
 .rodape { color: var(--suave); font-size: .85rem; padding-bottom: 32px; border-top: 1px solid var(--borda); }
@@ -118,3 +118,11 @@ button.perigo:hover { border-color: var(--perigo); color: var(--perigo); }
 .conta button.link { background: none; border: none; padding: 0; color: var(--destaque); text-decoration: underline; }
 .aviso-nuvem { background: var(--cartao); border: 1px solid var(--borda); border-radius: var(--raio); padding: 8px 12px; margin: 0 0 12px; font-size: .9rem; }
 @media (max-width: 560px) { .conta { position: static; margin-bottom: 12px; } }
+
+.menu { display: flex; gap: 6px; margin: 4px 0 20px; flex-wrap: wrap; }
+.menu a { text-decoration: none; color: var(--texto); background: var(--cartao); border: 1px solid var(--borda); border-radius: 999px; padding: 8px 16px; font-weight: 600; }
+.menu a:hover { border-color: var(--destaque); }
+.menu a.ativa { background: var(--destaque); color: #111; border-color: var(--destaque); }
+.menu a.ativa .contador { background: rgba(0,0,0,.15); }
+.item .status-item { flex-direction: row; align-items: center; gap: 6px; }
+.item .status-item select { padding: 6px 8px; font-size: .85rem; }

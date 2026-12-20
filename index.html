@@ -3,18 +3,23 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Minha Estante de Filmes e Séries</title>
+  <title>Minha Estante</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="topo">
     <h1>🎬 Minha Estante</h1>
-    <p class="sub">Organize os filmes e séries que você assistiu e os que quer assistir</p>
+    <p class="sub">Organize as séries, filmes e livros que você já viu, está vendo e quer ver</p>
     <div id="conta" class="conta" hidden>
       <button id="btn-entrar" type="button" class="primario">Entrar com Google</button>
       <span id="usuario" hidden>☁️ <span id="nome-usuario"></span> · <button id="btn-sair" type="button" class="link">Sair</button></span>
     </div>
     <p id="aviso-nuvem" class="aviso-nuvem" hidden></p>
+    <nav class="menu" aria-label="Seções">
+      <a href="#series" data-secao="series">📺 Séries <span class="contador">0</span></a>
+      <a href="#filmes" data-secao="filmes">🎬 Filmes <span class="contador">0</span></a>
+      <a href="#livros" data-secao="livros">📚 Livros <span class="contador">0</span></a>
+    </nav>
   </header>
 
   <main>
@@ -25,7 +30,7 @@
         <input id="omdb-key-topo" type="text" placeholder="sua chave OMDb" aria-label="Chave da OMDb API">
       </div>
       <form id="form-busca" autocomplete="off">
-        <input id="campo-busca" type="search" placeholder="Busque um filme ou série no IMDb…" aria-label="Buscar no IMDb" required>
+        <input id="campo-busca" type="search" placeholder="Busque…" aria-label="Buscar" required>
         <button type="submit">Buscar</button>
       </form>
       <p id="status-busca" class="status" aria-live="polite"></p>
@@ -33,18 +38,12 @@
     </section>
 
     <nav class="abas" role="tablist">
-      <button class="aba ativa" data-lista="assistido" role="tab">✅ Assistidos <span id="cont-assistido" class="contador">0</span></button>
-      <button class="aba" data-lista="quero" role="tab">⏳ Quero assistir <span id="cont-quero" class="contador">0</span></button>
+      <button class="aba ativa" data-lista="assistido" role="tab"><span class="rotulo-aba">✅ Assistidos</span> <span id="cont-assistido" class="contador">0</span></button>
+      <button class="aba" data-lista="andamento" role="tab"><span class="rotulo-aba">▶️ Em andamento</span> <span id="cont-andamento" class="contador">0</span></button>
+      <button class="aba" data-lista="quero" role="tab"><span class="rotulo-aba">⏳ Quero assistir</span> <span id="cont-quero" class="contador">0</span></button>
     </nav>
 
     <section class="filtros">
-      <label>Tipo
-        <select id="filtro-tipo">
-          <option value="todos">Todos</option>
-          <option value="filme">Filmes</option>
-          <option value="serie">Séries</option>
-        </select>
-      </label>
       <label>Ordenar por
         <select id="ordem">
           <option value="data-desc">Data (mais recente)</option>
@@ -75,7 +74,7 @@
         </div>
       </div>
     </details>
-    <p>Dados de títulos: IMDb, via OMDb API. Com login do Google, sua lista fica salva na nuvem (Firebase).</p>
+    <p>Séries e filmes: IMDb, via OMDb API. Livros: Open Library. Com login do Google, sua lista fica salva na nuvem (Firebase).</p>
   </footer>
 
   <template id="tpl-item">
@@ -96,7 +95,9 @@
           <textarea class="campo-resumo" rows="3" maxlength="600" placeholder="O que você achou? Um breve resumo…"></textarea>
         </label>
         <div class="acoes">
-          <button class="btn-mover" type="button"></button>
+          <label class="status-item">Status
+            <select class="campo-status"></select>
+          </label>
           <button class="btn-remover perigo" type="button">Remover</button>
         </div>
       </div>

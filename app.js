@@ -1,8 +1,9 @@
 import * as nuvem from './nuvem.js';
 
 /* ============================================================
- * Minha Estante — filmes e séries assistidos e para assistir
- * Dados de títulos: IMDb, via OMDb API (busca e detalhes pelo ID "tt…").
+ * Minha Estante — séries, filmes e livros
+ * Séries e filmes: dados do IMDb via OMDb API (pelo ID "tt…").
+ * Livros: Open Library (gratuita, sem chave).
  * Lista salva na nuvem (Firebase/Firestore) quando você entra com
  * o Google; sem login, fica no localStorage do navegador.
  * ============================================================ */
@@ -10,25 +11,47 @@ import * as nuvem from './nuvem.js';
 const CHAVE_DADOS = 'estante.itens.v1';
 const CHAVE_OMDB = 'estante.omdbKey';
 
-const TIPOS_FILME = new Set(['movie', 'tvMovie', 'short', 'video', 'tvSpecial', 'tvShort']);
-const TIPOS_SERIE = new Set(['tvSeries', 'tvMiniSeries']);
+/* Cada página do menu. "lista" de um item: assistido (concluído),
+ * andamento ou quero. O valor "assistido" vale também para livros lidos. */
+const SECOES = {
+  series: {
+    tipo: 'serie', nome: 'Séries', fonte: 'omdb', omdbType: 'series',
+    busca: 'Busque uma série no IMDb…',
+    abas: { assistido: '✅ Assistidas', andamento: '▶️ Em andamento', quero: '⏳ Quero assistir' },
+    botoes: { assistido: '✅ Já assisti', andamento: '▶️ Estou assistindo', quero: '⏳ Quero assistir' },
+    vazio: { assistido: 'Nenhuma série assistida ainda.', andamento: 'Nenhuma série em andamento.', quero: 'Nenhuma série na lista de desejos.' },
+  },
+  filmes: {
+    tipo: 'filme', nome: 'Filmes', fonte: 'omdb', omdbType: 'movie',
+    busca: 'Busque um filme no IMDb…',
+    abas: { assistido: '✅ Assistidos', andamento: '▶️ Em andamento', quero: '⏳ Quero assistir' },
+    botoes: { assistido: '✅ Já assisti', andamento: '▶️ Estou assistindo', quero: '⏳ Quero assistir' },
+    vazio: { assistido: 'Nenhum filme assistido ainda.', andamento: 'Nenhum filme em andamento.', quero: 'Nenhum filme na lista de desejos.' },
+  },
+  livros: {
+    tipo: 'livro', nome: 'Livros', fonte: 'openlibrary',
+    busca: 'Busque um livro pelo título ou autor…',
+    abas: { assistido: '✅ Lidos', andamento: '📖 Em andamento', quero: '⏳ Quero ler' },
+    botoes: { assistido: '✅ Já li', andamento: '📖 Estou lendo', quero: '⏳ Quero ler' },
+    vazio: { assistido: 'Nenhum livro lido ainda.', andamento: 'Nenhum livro em andamento.', quero: 'Nenhum livro na lista de desejos.' },
+  },
+};
+const LISTAS = ['assistido', 'andamento', 'quero'];
 
 let itens = carregar();
+let secaoAtual = 'series';
 let abaAtual = 'assistido';
+let usuario = null; // usuário do Google logado (ou null = modo local)
+let ultimosResultados = [];
 
 /* ---------- utilidades ---------- */
 const $ = (sel) => document.querySelector(sel);
+const secao = () => SECOES[secaoAtual];
 
 function hojeISO() {
   const d = new Date();
   const off = d.getTimezoneOffset();
   return new Date(d.getTime() - off * 60000).toISOString().slice(0, 10);
-}
-
-function formatarData(iso) {
-  if (!iso) return '';
-  const [a, m, d] = iso.split('-');
-  return `${d}/${m}/${a}`;
 }
 
 function posterMenor(url, largura = 300) {
@@ -44,7 +67,8 @@ function refImdb(item) {
   return /^tt\d+$/.test(item.imdbId) ? item.imdbId : '';
 }
 
-function linkImdb(item) {
+function linkDoItem(item) {
+  if (item.link) return item.link;
   const ref = refImdb(item);
   return ref
     ? `https://www.imdb.com/title/${encodeURIComponent(ref)}/`
@@ -60,9 +84,7 @@ function carregar() {
   }
 }
 
-let usuario = null; // usuário do Google logado (ou null = modo local)
-
-/* Salva a lista. Logado: grava na nuvem só os títulos alterados (ids).
+/* Salva a lista. Logado: grava na nuvem só os itens alterados (ids).
  * Sem login: grava a lista inteira no navegador. */
 function salvar(...ids) {
   if (usuario) {
@@ -83,34 +105,34 @@ function chaveOmdb() {
 function definirChaveOmdb(valor, sincronizar = true) {
   localStorage.setItem(CHAVE_OMDB, (valor || '').trim());
   [$('#omdb-key'), $('#omdb-key-topo')].forEach((o) => { o.value = chaveOmdb(); });
-  $('#aviso-chave').hidden = !!chaveOmdb();
+  atualizarAvisoChave();
   if (sincronizar && usuario) nuvem.salvarPreferencias({ omdbKey: chaveOmdb() });
 }
 
-/* ---------- Busca: OMDb API (dados do IMDb, pelo ID "tt…") ---------- */
-async function buscarOmdb(termo) {
+function atualizarAvisoChave() {
+  $('#aviso-chave').hidden = !!chaveOmdb() || secao().fonte !== 'omdb';
+}
+
+/* ---------- OMDb (dados do IMDb) ---------- */
+async function buscarOmdb(termo, tipoOmdb) {
   const key = chaveOmdb();
-  if (!key) throw new Error('sem chave OMDb');
-  const resp = await fetch(`https://www.omdbapi.com/?apikey=${encodeURIComponent(key)}&s=${encodeURIComponent(termo)}`);
+  const resp = await fetch(`https://www.omdbapi.com/?apikey=${encodeURIComponent(key)}&type=${tipoOmdb}&s=${encodeURIComponent(termo)}`);
   const json = await resp.json();
   if (json.Response === 'False') {
     if (/api key/i.test(json.Error || '')) throw new Error('chave');
     return [];
   }
-  return json.Search
-    .filter((r) => r.Type === 'movie' || r.Type === 'series')
-    .map((r) => ({
-      imdbId: r.imdbID,
-      titulo: r.Title,
-      ano: r.Year,
-      tipo: r.Type === 'series' ? 'serie' : 'filme',
-      poster: r.Poster && r.Poster !== 'N/A' ? r.Poster : '',
-      elenco: '',
-    }));
+  return json.Search.map((r) => ({
+    imdbId: r.imdbID,
+    titulo: r.Title,
+    ano: r.Year,
+    tipo: r.Type === 'series' ? 'serie' : 'filme',
+    poster: r.Poster && r.Poster !== 'N/A' ? r.Poster : '',
+    elenco: '',
+  }));
 }
 
-/* Detalhes extras do IMDb via OMDb (sinopse, gênero, nota, duração) */
-async function buscarDetalhes(imdbId) {
+async function detalhesOmdb(imdbId) {
   const key = chaveOmdb();
   if (!key) return null;
   try {
@@ -134,10 +156,64 @@ async function buscarDetalhes(imdbId) {
   }
 }
 
+/* ---------- Open Library (livros) ---------- */
+async function buscarLivros(termo) {
+  const campos = 'key,title,author_name,first_publish_year,cover_i,number_of_pages_median';
+  const resp = await fetch(`https://openlibrary.org/search.json?q=${encodeURIComponent(termo)}&limit=20&fields=${campos}`);
+  if (!resp.ok) throw new Error(`Open Library respondeu ${resp.status}`);
+  const json = await resp.json();
+  return (json.docs || []).map((d) => ({
+    imdbId: 'ol-' + d.key.replace('/works/', ''),
+    titulo: d.title,
+    ano: d.first_publish_year ? String(d.first_publish_year) : '',
+    tipo: 'livro',
+    poster: d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-M.jpg` : '',
+    elenco: (d.author_name || []).slice(0, 3).join(', '),
+    link: `https://openlibrary.org${d.key}`,
+    paginas: d.number_of_pages_median || '',
+  }));
+}
+
+async function detalhesLivro(item) {
+  const chave = item.imdbId.replace(/^ol-/, '');
+  if (!/^OL\d+W$/.test(chave)) return null;
+  try {
+    const resp = await fetch(`https://openlibrary.org/works/${chave}.json`);
+    if (!resp.ok) return null;
+    const j = await resp.json();
+    let sinopse = typeof j.description === 'string' ? j.description : (j.description && j.description.value) || '';
+    sinopse = sinopse.split(/\r?\n\r?\n|-{5,}/)[0].trim();
+    if (sinopse.length > 400) sinopse = sinopse.slice(0, 400).replace(/\s+\S*$/, '') + '…';
+    return {
+      genero: (j.subjects || []).slice(0, 3).join(', '),
+      sinopse,
+      paginas: item.paginas ? String(item.paginas) : '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function buscarDetalhes(item) {
+  if (item.tipo === 'livro') return detalhesLivro(item);
+  const ref = refImdb(item);
+  return ref ? detalhesOmdb(ref) : null;
+}
+
+/* Guarda os detalhes e completa pôster, ano e elenco que faltarem */
+function aplicarDetalhes(item, det) {
+  const { _poster, _ano, _elenco, ...resto } = det;
+  item.detalhes = resto;
+  if (!item.poster && _poster) item.poster = _poster;
+  if (!item.ano && _ano) item.ano = _ano;
+  if (!item.elenco && _elenco) item.elenco = _elenco;
+}
+
 /* ---------- resultados da busca ---------- */
 function renderResultados(lista) {
   const cont = $('#resultados');
   cont.innerHTML = '';
+  const s = secao();
   lista.forEach((r) => {
     const card = document.createElement('div');
     card.className = 'resultado';
@@ -145,13 +221,13 @@ function renderResultados(lista) {
     if (r.poster) {
       const img = document.createElement('img');
       img.src = posterMenor(r.poster, 300);
-      img.alt = `Pôster de ${r.titulo}`;
+      img.alt = `Capa de ${r.titulo}`;
       img.loading = 'lazy';
       card.appendChild(img);
     } else {
       const sp = document.createElement('div');
       sp.className = 'sem-poster';
-      sp.textContent = '🎞️';
+      sp.textContent = r.tipo === 'livro' ? '📚' : '🎞️';
       card.appendChild(sp);
     }
 
@@ -161,7 +237,7 @@ function renderResultados(lista) {
     h.textContent = r.titulo;
     const meta = document.createElement('p');
     meta.className = 'meta';
-    meta.textContent = [r.tipo === 'serie' ? 'Série' : 'Filme', r.ano].filter(Boolean).join(' · ');
+    meta.textContent = [r.elenco && r.tipo === 'livro' ? r.elenco : '', r.ano].filter(Boolean).join(' · ');
     corpo.append(h, meta);
 
     const existente = itens.find((i) => i.imdbId === r.imdbId);
@@ -170,17 +246,17 @@ function renderResultados(lista) {
     if (existente) {
       const aviso = document.createElement('span');
       aviso.className = 'ja-na-lista';
-      aviso.textContent = existente.lista === 'assistido' ? '✓ Já está em Assistidos' : '✓ Já está em Quero assistir';
+      const sx = SECOES[secaoDoTipo(existente.tipo)] || s;
+      aviso.textContent = `✓ Já está em ${sx.abas[existente.lista].replace(/^\S+\s/, '')}`;
       botoes.appendChild(aviso);
     } else {
-      const b1 = document.createElement('button');
-      b1.className = 'primario';
-      b1.textContent = '✅ Já assisti';
-      b1.addEventListener('click', () => adicionar(r, 'assistido'));
-      const b2 = document.createElement('button');
-      b2.textContent = '⏳ Quero assistir';
-      b2.addEventListener('click', () => adicionar(r, 'quero'));
-      botoes.append(b1, b2);
+      LISTAS.forEach((lst, i) => {
+        const b = document.createElement('button');
+        if (i === 0) b.className = 'primario';
+        b.textContent = s.botoes[lst];
+        b.addEventListener('click', () => adicionar(r, lst));
+        botoes.appendChild(b);
+      });
     }
     corpo.appendChild(botoes);
     card.appendChild(corpo);
@@ -188,22 +264,31 @@ function renderResultados(lista) {
   });
 }
 
-let ultimosResultados = [];
+function secaoDoTipo(tipo) {
+  return Object.keys(SECOES).find((k) => SECOES[k].tipo === tipo);
+}
 
 async function aoBuscar(ev) {
   ev.preventDefault();
   const termo = $('#campo-busca').value.trim();
   if (!termo) return;
+  const s = secao();
   const status = $('#status-busca');
-  status.textContent = 'Buscando no IMDb…';
   $('#resultados').innerHTML = '';
   try {
-    if (!chaveOmdb()) {
-      status.textContent = 'Cole sua chave gratuita da OMDb no quadro acima para buscar no IMDb.';
-      $('#aviso-chave').hidden = false;
-      return;
+    let res;
+    if (s.fonte === 'omdb') {
+      if (!chaveOmdb()) {
+        status.textContent = 'Cole sua chave gratuita da OMDb no quadro acima para buscar no IMDb.';
+        $('#aviso-chave').hidden = false;
+        return;
+      }
+      status.textContent = 'Buscando no IMDb…';
+      res = await buscarOmdb(termo, s.omdbType);
+    } else {
+      status.textContent = 'Buscando livros…';
+      res = await buscarLivros(termo);
     }
-    const res = await buscarOmdb(termo);
     ultimosResultados = res;
     status.textContent = res.length ? `${res.length} resultado(s) para “${termo}”` : `Nada encontrado para “${termo}”.`;
     renderResultados(res);
@@ -231,12 +316,14 @@ async function adicionar(r, lista) {
     resumo: '',
     detalhes: null,
   };
+  if (r.link) novo.link = r.link;
+  if (r.paginas) novo.paginas = r.paginas;
   itens.unshift(novo);
   salvar(novo.imdbId);
   abrirAba(lista);
   renderResultados(ultimosResultados);
 
-  const det = await buscarDetalhes(r.imdbId);
+  const det = await buscarDetalhes(novo);
   if (det) {
     aplicarDetalhes(novo, det);
     salvar(novo.imdbId);
@@ -252,8 +339,6 @@ function atualizarItem(imdbId, mudancas) {
 }
 
 function remover(imdbId) {
-  const it = itens.find((i) => i.imdbId === imdbId);
-  if (!it) return;
   itens = itens.filter((i) => i.imdbId !== imdbId);
   if (usuario) nuvem.apagarItem(imdbId);
   salvar();
@@ -261,11 +346,8 @@ function remover(imdbId) {
   renderResultados(ultimosResultados);
 }
 
-function mover(imdbId) {
-  const it = itens.find((i) => i.imdbId === imdbId);
-  if (!it) return;
-  it.lista = it.lista === 'assistido' ? 'quero' : 'assistido';
-  salvar(imdbId);
+function mudarLista(imdbId, lista) {
+  atualizarItem(imdbId, { lista });
   renderLista();
   renderResultados(ultimosResultados);
 }
@@ -291,16 +373,36 @@ function montarEstrelas(cont, item) {
   }
 }
 
+function textoMeta(item) {
+  const d = item.detalhes || {};
+  if (item.tipo === 'livro') {
+    return [
+      'Livro',
+      item.elenco,
+      item.ano,
+      d.genero,
+      d.paginas ? `${d.paginas} páginas` : '',
+    ].filter(Boolean).join(' · ');
+  }
+  return [
+    item.tipo === 'serie' ? 'Série' : 'Filme',
+    item.ano,
+    d.genero,
+    d.duracao,
+    d.temporadas ? `${d.temporadas} temporada(s)` : '',
+    d.notaImdb ? `IMDb ⭐ ${d.notaImdb}` : '',
+  ].filter(Boolean).join(' · ');
+}
+
 function renderLista() {
   const cont = $('#lista');
   cont.innerHTML = '';
-  const tipo = $('#filtro-tipo').value;
+  const s = secao();
   const ordem = $('#ordem').value;
   const texto = $('#filtro-texto').value.trim().toLowerCase();
 
-  let vis = itens.filter((i) => i.lista === abaAtual);
-  if (tipo !== 'todos') vis = vis.filter((i) => i.tipo === tipo);
-  if (texto) vis = vis.filter((i) => (i.titulo + ' ' + (i.resumo || '')).toLowerCase().includes(texto));
+  let vis = itens.filter((i) => i.tipo === s.tipo && i.lista === abaAtual);
+  if (texto) vis = vis.filter((i) => (i.titulo + ' ' + (i.elenco || '') + ' ' + (i.resumo || '')).toLowerCase().includes(texto));
 
   vis.sort((a, b) => {
     switch (ordem) {
@@ -314,9 +416,7 @@ function renderLista() {
   if (!vis.length) {
     const p = document.createElement('p');
     p.className = 'vazio';
-    p.textContent = abaAtual === 'assistido'
-      ? 'Nenhum título assistido ainda. Use a busca acima para adicionar.'
-      : 'Sua lista de “quero assistir” está vazia. Busque algo acima!';
+    p.textContent = `${s.vazio[abaAtual]} Use a busca acima para adicionar.`;
     cont.appendChild(p);
     return;
   }
@@ -327,7 +427,7 @@ function renderLista() {
     const img = el.querySelector('.poster');
     if (item.poster) {
       img.src = posterMenor(item.poster, 220);
-      img.alt = `Pôster de ${item.titulo}`;
+      img.alt = `Capa de ${item.titulo}`;
     } else {
       img.removeAttribute('src');
       img.alt = '';
@@ -335,18 +435,11 @@ function renderLista() {
 
     const a = el.querySelector('.titulo a');
     a.textContent = item.titulo;
-    a.href = linkImdb(item);
+    a.href = linkDoItem(item);
 
     const d = item.detalhes || {};
-    el.querySelector('.meta').textContent = [
-      item.tipo === 'serie' ? 'Série' : 'Filme',
-      item.ano,
-      d.genero,
-      d.duracao,
-      d.temporadas ? `${d.temporadas} temporada(s)` : '',
-      d.notaImdb ? `IMDb ⭐ ${d.notaImdb}` : '',
-    ].filter(Boolean).join(' · ');
-    el.querySelector('.detalhes').textContent = d.sinopse || item.elenco || '';
+    el.querySelector('.meta').textContent = textoMeta(item);
+    el.querySelector('.detalhes').textContent = d.sinopse || (item.tipo === 'livro' ? '' : item.elenco) || '';
 
     const campoData = el.querySelector('.campo-data');
     campoData.value = item.dataAdicionado || '';
@@ -367,9 +460,15 @@ function renderLista() {
       resumo.remove();
     }
 
-    const bMover = el.querySelector('.btn-mover');
-    bMover.textContent = item.lista === 'assistido' ? '⏳ Mover para Quero assistir' : '✅ Marcar como assistido';
-    bMover.addEventListener('click', () => mover(item.imdbId));
+    const sel = el.querySelector('.campo-status');
+    LISTAS.forEach((lst) => {
+      const o = document.createElement('option');
+      o.value = lst;
+      o.textContent = s.abas[lst];
+      sel.appendChild(o);
+    });
+    sel.value = item.lista;
+    sel.addEventListener('change', () => mudarLista(item.imdbId, sel.value));
     el.querySelector('.btn-remover').addEventListener('click', () => remover(item.imdbId));
 
     cont.appendChild(el);
@@ -377,36 +476,67 @@ function renderLista() {
 }
 
 function atualizarContadores() {
-  $('#cont-assistido').textContent = itens.filter((i) => i.lista === 'assistido').length;
-  $('#cont-quero').textContent = itens.filter((i) => i.lista === 'quero').length;
+  const t = secao().tipo;
+  LISTAS.forEach((lst) => {
+    $(`#cont-${lst}`).textContent = itens.filter((i) => i.tipo === t && i.lista === lst).length;
+  });
+  Object.keys(SECOES).forEach((k) => {
+    const el = document.querySelector(`.menu a[data-secao="${k}"] .contador`);
+    if (el) el.textContent = itens.filter((i) => i.tipo === SECOES[k].tipo).length;
+  });
 }
 
 function abrirAba(lista) {
   abaAtual = lista;
-  document.querySelectorAll('.aba').forEach((b) => b.classList.toggle('ativa', b.dataset.lista === lista));
+  document.querySelectorAll('.aba').forEach((b) => {
+    const ativa = b.dataset.lista === lista;
+    b.classList.toggle('ativa', ativa);
+    b.setAttribute('aria-selected', String(ativa));
+  });
   const optNota = $('#ordem').querySelector('option[value="nota"]');
   optNota.hidden = lista !== 'assistido';
   if (lista !== 'assistido' && $('#ordem').value === 'nota') $('#ordem').value = 'data-desc';
   renderLista();
 }
 
-/* Guarda os detalhes do IMDb e completa pôster, ano e elenco que faltarem */
-function aplicarDetalhes(item, det) {
-  const { _poster, _ano, _elenco, ...resto } = det;
-  item.detalhes = resto;
-  if (!item.poster && _poster) item.poster = _poster;
-  if (!item.ano && _ano) item.ano = _ano;
-  if (!item.elenco && _elenco) item.elenco = _elenco;
+/* ---------- menu (páginas Séries, Filmes e Livros) ---------- */
+function abrirSecao(nome) {
+  if (!SECOES[nome]) nome = 'series';
+  const mudou = nome !== secaoAtual;
+  secaoAtual = nome;
+  const s = secao();
+  document.querySelectorAll('.menu a').forEach((a) => {
+    const ativa = a.dataset.secao === nome;
+    a.classList.toggle('ativa', ativa);
+    if (ativa) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+  document.title = `${s.nome} · Minha Estante`;
+  $('#campo-busca').placeholder = s.busca;
+  $('#campo-busca').setAttribute('aria-label', s.busca);
+  LISTAS.forEach((lst) => {
+    $(`.aba[data-lista="${lst}"] .rotulo-aba`).textContent = s.abas[lst];
+  });
+  if (mudou) {
+    ultimosResultados = [];
+    $('#resultados').innerHTML = '';
+    $('#status-busca').textContent = '';
+    $('#campo-busca').value = '';
+    $('#filtro-texto').value = '';
+  }
+  atualizarAvisoChave();
+  atualizarContadores();
+  abrirAba(mudou ? 'assistido' : abaAtual);
 }
 
-/* ---------- detalhes pendentes (quando a chave OMDb é colocada depois) ---------- */
+function secaoDaUrl() {
+  return (location.hash || '').replace('#', '') || 'series';
+}
+
+/* ---------- detalhes pendentes (ex.: itens importados) ---------- */
 async function completarDetalhes() {
-  if (!chaveOmdb()) return;
-  const pendentes = itens.filter((i) => !i.detalhes);
+  const pendentes = itens.filter((i) => !i.detalhes && (i.tipo === 'livro' || chaveOmdb()));
   for (const it of pendentes) {
-    const ref = refImdb(it);
-    if (!ref) continue;
-    const det = await buscarDetalhes(ref);
+    const det = await buscarDetalhes(it);
     if (det) { aplicarDetalhes(it, det); salvar(it.imdbId); }
   }
   if (pendentes.length) renderLista();
@@ -435,45 +565,21 @@ function importar(ev) {
       const porId = new Map(itens.map((i) => [i.imdbId, i]));
       validos.forEach((d) => porId.set(d.imdbId, {
         ...d,
-        lista: d.lista === 'quero' ? 'quero' : 'assistido',
+        tipo: ['serie', 'filme', 'livro'].includes(d.tipo) ? d.tipo : 'filme',
+        lista: LISTAS.includes(d.lista) ? d.lista : 'assistido',
         nota: Math.max(0, Math.min(5, Number(d.nota) || 0)),
       }));
       itens = [...porId.values()];
       salvar(...validos.map((d) => d.imdbId));
       renderLista();
       completarDetalhes();
-      alert(`${validos.length} título(s) importado(s).`);
+      alert(`${validos.length} item(ns) importado(s).`);
     } catch {
       alert('Não foi possível ler esse arquivo de backup.');
     }
     ev.target.value = '';
   };
   leitor.readAsText(arq);
-}
-
-/* ---------- início ---------- */
-function iniciar() {
-  $('#form-busca').addEventListener('submit', aoBuscar);
-  document.querySelectorAll('.aba').forEach((b) => b.addEventListener('click', () => abrirAba(b.dataset.lista)));
-  $('#filtro-tipo').addEventListener('change', renderLista);
-  $('#ordem').addEventListener('change', renderLista);
-  $('#filtro-texto').addEventListener('input', renderLista);
-
-  [$('#omdb-key'), $('#omdb-key-topo')].forEach((c) => {
-    c.addEventListener('change', () => {
-      definirChaveOmdb(c.value);
-      completarDetalhes();
-    });
-  });
-  definirChaveOmdb(chaveOmdb(), false);
-
-  $('#btn-exportar').addEventListener('click', exportar);
-  $('#input-importar').addEventListener('change', importar);
-
-  atualizarContadores();
-  abrirAba('assistido');
-  completarDetalhes();
-  iniciarConta();
 }
 
 /* ---------- conta Google + nuvem ---------- */
@@ -527,7 +633,7 @@ function iniciarConta() {
       if (prefs.omdbKey && !chaveOmdb()) definirChaveOmdb(prefs.omdbKey, false);
       else if (chaveOmdb() && prefs.omdbKey !== chaveOmdb()) nuvem.salvarPreferencias({ omdbKey: chaveOmdb() });
 
-      mostrarAviso(novos.length ? `☁️ ${novos.length} título(s) deste navegador foram enviados para a nuvem.` : '');
+      mostrarAviso(novos.length ? `☁️ ${novos.length} item(ns) deste navegador foram enviados para a nuvem.` : '');
       if (novos.length) setTimeout(() => mostrarAviso(''), 6000);
       atualizarContadores();
       renderLista();
@@ -539,6 +645,35 @@ function iniciarConta() {
       mostrarAviso('Não foi possível acessar a nuvem. Confira as regras do Firestore e tente de novo.');
     }
   });
+}
+
+/* ---------- início ---------- */
+function iniciar() {
+  $('#form-busca').addEventListener('submit', aoBuscar);
+  document.querySelectorAll('.aba').forEach((b) => b.addEventListener('click', () => abrirAba(b.dataset.lista)));
+  $('#ordem').addEventListener('change', renderLista);
+  $('#filtro-texto').addEventListener('input', renderLista);
+  window.addEventListener('hashchange', () => abrirSecao(secaoDaUrl()));
+
+  [$('#omdb-key'), $('#omdb-key-topo')].forEach((c) => {
+    c.addEventListener('change', () => {
+      definirChaveOmdb(c.value);
+      completarDetalhes();
+    });
+  });
+
+  $('#btn-exportar').addEventListener('click', exportar);
+  $('#input-importar').addEventListener('change', importar);
+
+  secaoAtual = '';
+  definirChaveOmdbInicial();
+  abrirSecao(secaoDaUrl());
+  completarDetalhes();
+  iniciarConta();
+}
+
+function definirChaveOmdbInicial() {
+  [$('#omdb-key'), $('#omdb-key-topo')].forEach((o) => { o.value = chaveOmdb(); });
 }
 
 iniciar();
