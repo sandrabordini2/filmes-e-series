@@ -1,4 +1,4 @@
-import * as nuvem from './nuvem.js?v=6';
+import * as nuvem from './nuvem.js?v=7';
 
 /* ============================================================
  * Minha Estante — séries, filmes e livros
@@ -654,6 +654,13 @@ function iniciarConta() {
 /* ---------- início ---------- */
 function iniciar() {
   $('#form-busca').addEventListener('submit', aoBuscar);
+  // Campo de busca vazio: some com os resultados
+  $('#campo-busca').addEventListener('input', () => {
+    if ($('#campo-busca').value.trim()) return;
+    ultimosResultados = [];
+    $('#resultados').innerHTML = '';
+    $('#status-busca').textContent = '';
+  });
   document.querySelectorAll('.aba').forEach((b) => b.addEventListener('click', () => abrirAba(b.dataset.lista)));
   $('#ordem').addEventListener('change', renderLista);
   $('#filtro-texto').addEventListener('input', renderLista);
