@@ -126,3 +126,16 @@ button.perigo:hover { border-color: var(--perigo); color: var(--perigo); }
 .menu a.ativa .contador { background: rgba(0,0,0,.15); }
 .item .status-item { flex-direction: row; align-items: center; gap: 6px; }
 .item .status-item select { padding: 6px 8px; font-size: .85rem; }
+
+.rodape button.link { background: none; border: none; padding: 0; color: var(--destaque); font-size: 1rem; text-decoration: underline; cursor: pointer; }
+.modal { background: var(--cartao); color: var(--texto); border: 1px solid var(--borda); border-radius: 14px; padding: 0; width: min(520px, calc(100% - 32px)); }
+.modal::backdrop { background: rgba(0,0,0,.6); }
+.modal-corpo { display: flex; flex-direction: column; gap: 16px; padding: 20px; }
+.modal-topo { display: flex; justify-content: space-between; align-items: center; }
+.modal h2 { margin: 0; font-size: 1.25rem; }
+.modal h3 { margin: 0 0 6px; font-size: 1rem; }
+.modal section { display: flex; flex-direction: column; gap: 8px; }
+.modal .dica { margin: 0; color: var(--suave); font-size: .88rem; }
+.modal .botoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.modal .fechar { background: none; border: none; font-size: 1.1rem; color: var(--suave); }
+.modal-rodape { display: flex; justify-content: flex-end; }

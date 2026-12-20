@@ -24,11 +24,6 @@
 
   <main>
     <section class="busca">
-      <div id="aviso-chave" class="aviso" hidden>
-        <strong>Primeiro passo (só uma vez):</strong> o site busca os dados do IMDb pela OMDb API, que pede uma chave gratuita.
-        Peça a sua em <a href="https://www.omdbapi.com/apikey.aspx" target="_blank" rel="noopener">omdbapi.com/apikey.aspx</a> (plano FREE), ative pelo link do e-mail e cole aqui:
-        <input id="omdb-key-topo" type="text" placeholder="sua chave OMDb" aria-label="Chave da OMDb API">
-      </div>
       <form id="form-busca" autocomplete="off">
         <input id="campo-busca" type="search" placeholder="Busque…" aria-label="Buscar" required>
         <button type="submit">Buscar</button>
@@ -59,23 +54,35 @@
   </main>
 
   <footer class="rodape">
-    <details>
-      <summary>⚙️ Configurações e backup</summary>
-      <div class="config">
-        <label>Chave da OMDb API (busca e detalhes do IMDb)
-          <input id="omdb-key" type="text" placeholder="ex.: a1b2c3d4">
-        </label>
-        <p class="dica">Chave gratuita em <a href="https://www.omdbapi.com/apikey.aspx" target="_blank" rel="noopener">omdbapi.com</a> (até 1.000 consultas por dia). Ela fica salva só neste navegador.</p>
+    <p><button id="btn-config" type="button" class="link">⚙️ Configurações</button></p>
+    <p>Séries e filmes: IMDb, via OMDb API. Livros: Open Library. Com login do Google, sua lista fica salva na nuvem (Firebase).</p>
+  </footer>
+
+  <dialog id="modal-config" class="modal" aria-labelledby="titulo-config">
+    <form method="dialog" class="modal-corpo">
+      <div class="modal-topo">
+        <h2 id="titulo-config">⚙️ Configurações</h2>
+        <button value="fechar" class="fechar" aria-label="Fechar">✕</button>
+      </div>
+      <section>
+        <h3>Chave da OMDb API</h3>
+        <p class="dica">Necessária para buscar séries e filmes com dados do IMDb. Peça a sua grátis em <a href="https://www.omdbapi.com/apikey.aspx" target="_blank" rel="noopener">omdbapi.com/apikey.aspx</a> (plano FREE, até 1.000 consultas por dia) e ative pelo link do e-mail. Com login do Google, ela fica guardada na sua conta.</p>
+        <input id="omdb-key" type="text" placeholder="ex.: a1b2c3d4" aria-label="Chave da OMDb API">
+      </section>
+      <section>
+        <h3>Backup</h3>
         <div class="botoes">
           <button id="btn-exportar" type="button">Exportar backup (JSON)</button>
           <label class="botao-arquivo">Importar backup
             <input id="input-importar" type="file" accept="application/json">
           </label>
         </div>
+      </section>
+      <div class="modal-rodape">
+        <button value="ok" class="primario">Concluir</button>
       </div>
-    </details>
-    <p>Séries e filmes: IMDb, via OMDb API. Livros: Open Library. Com login do Google, sua lista fica salva na nuvem (Firebase).</p>
-  </footer>
+    </form>
+  </dialog>
 
   <template id="tpl-item">
     <article class="item">

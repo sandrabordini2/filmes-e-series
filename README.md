@@ -18,7 +18,7 @@ Site para organizar **séries, filmes e livros**: o que você já viu ou leu, o 
 
 O IMDb não oferece uma API pública gratuita, e a busca interna do imdb.com não aceita chamadas de outros sites. Por isso o site usa a **OMDb API**, que entrega os dados do IMDb pelo ID do título (`tt…`): título, ano, pôster, sinopse, gênero, duração, temporadas e nota do IMDb. Cada título tem link direto para a página dele no imdb.com.
 
-Na primeira vez, peça uma chave gratuita em <https://www.omdbapi.com/apikey.aspx> (plano FREE, até 1.000 consultas por dia), ative pelo link do e-mail e cole no quadro amarelo do site. A chave fica salva só no seu navegador.
+Na primeira vez, peça uma chave gratuita em <https://www.omdbapi.com/apikey.aspx> (plano FREE, até 1.000 consultas por dia), ative pelo link do e-mail e cole em ⚙️ Configurações, no fim da página. A chave fica salva só no seu navegador.
 
 ## Onde a lista fica salva
 

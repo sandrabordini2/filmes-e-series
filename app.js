@@ -104,13 +104,17 @@ function chaveOmdb() {
 
 function definirChaveOmdb(valor, sincronizar = true) {
   localStorage.setItem(CHAVE_OMDB, (valor || '').trim());
-  [$('#omdb-key'), $('#omdb-key-topo')].forEach((o) => { o.value = chaveOmdb(); });
+  [$('#omdb-key')].forEach((o) => { o.value = chaveOmdb(); });
   atualizarAvisoChave();
   if (sincronizar && usuario) nuvem.salvarPreferencias({ omdbKey: chaveOmdb() });
 }
 
-function atualizarAvisoChave() {
-  $('#aviso-chave').hidden = !!chaveOmdb() || secao().fonte !== 'omdb';
+function atualizarAvisoChave() {}
+
+function abrirConfiguracoes() {
+  const m = $('#modal-config');
+  if (!m.open) m.showModal();
+  if (!chaveOmdb()) $('#omdb-key').focus();
 }
 
 /* ---------- OMDb (dados do IMDb) ---------- */
@@ -279,8 +283,8 @@ async function aoBuscar(ev) {
     let res;
     if (s.fonte === 'omdb') {
       if (!chaveOmdb()) {
-        status.textContent = 'Cole sua chave gratuita da OMDb no quadro acima para buscar no IMDb.';
-        $('#aviso-chave').hidden = false;
+        status.textContent = 'Para buscar no IMDb, cole sua chave gratuita da OMDb em ⚙️ Configurações, no fim da página.';
+        abrirConfiguracoes();
         return;
       }
       status.textContent = 'Buscando no IMDb…';
@@ -655,13 +659,21 @@ function iniciar() {
   $('#filtro-texto').addEventListener('input', renderLista);
   window.addEventListener('hashchange', () => abrirSecao(secaoDaUrl()));
 
-  [$('#omdb-key'), $('#omdb-key-topo')].forEach((c) => {
+  [$('#omdb-key')].forEach((c) => {
     c.addEventListener('change', () => {
       definirChaveOmdb(c.value);
       completarDetalhes();
     });
   });
 
+  $('#btn-config').addEventListener('click', abrirConfiguracoes);
+  $('#modal-config').addEventListener('close', () => {
+    // garante que a chave digitada seja salva mesmo sem sair do campo
+    if ($('#omdb-key').value.trim() !== chaveOmdb()) {
+      definirChaveOmdb($('#omdb-key').value);
+      completarDetalhes();
+    }
+  });
   $('#btn-exportar').addEventListener('click', exportar);
   $('#input-importar').addEventListener('change', importar);
 
@@ -673,7 +685,7 @@ function iniciar() {
 }
 
 function definirChaveOmdbInicial() {
-  [$('#omdb-key'), $('#omdb-key-topo')].forEach((o) => { o.value = chaveOmdb(); });
+  [$('#omdb-key')].forEach((o) => { o.value = chaveOmdb(); });
 }
 
 iniciar();
