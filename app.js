@@ -37,6 +37,20 @@ function posterMenor(url, largura = 300) {
   return url.replace(/\._V1_.*\.(jpg|png)$/i, `._V1_UX${largura}_.$1`);
 }
 
+/* ID do título no IMDb. Normalmente é o próprio imdbId; temporadas de
+ * antologias (ex.: Monster) usam um id próprio e guardam o do IMDb em imdbRef. */
+function refImdb(item) {
+  if (item.imdbRef) return item.imdbRef;
+  return /^tt\d+$/.test(item.imdbId) ? item.imdbId : '';
+}
+
+function linkImdb(item) {
+  const ref = refImdb(item);
+  return ref
+    ? `https://www.imdb.com/title/${encodeURIComponent(ref)}/`
+    : `https://www.imdb.com/find/?q=${encodeURIComponent(item.titulo)}`;
+}
+
 function carregar() {
   try {
     const dados = JSON.parse(localStorage.getItem(CHAVE_DADOS) || '[]');
@@ -111,6 +125,9 @@ async function buscarDetalhes(imdbId) {
       sinopse: v(j.Plot),
       diretor: v(j.Director),
       temporadas: v(j.totalSeasons),
+      _poster: v(j.Poster),
+      _ano: v(j.Year),
+      _elenco: v(j.Actors),
     };
   } catch {
     return null;
@@ -221,7 +238,7 @@ async function adicionar(r, lista) {
 
   const det = await buscarDetalhes(r.imdbId);
   if (det) {
-    novo.detalhes = det;
+    aplicarDetalhes(novo, det);
     salvar(novo.imdbId);
     renderLista();
   }
@@ -318,7 +335,7 @@ function renderLista() {
 
     const a = el.querySelector('.titulo a');
     a.textContent = item.titulo;
-    a.href = `https://www.imdb.com/title/${encodeURIComponent(item.imdbId)}/`;
+    a.href = linkImdb(item);
 
     const d = item.detalhes || {};
     el.querySelector('.meta').textContent = [
@@ -373,13 +390,24 @@ function abrirAba(lista) {
   renderLista();
 }
 
+/* Guarda os detalhes do IMDb e completa pôster, ano e elenco que faltarem */
+function aplicarDetalhes(item, det) {
+  const { _poster, _ano, _elenco, ...resto } = det;
+  item.detalhes = resto;
+  if (!item.poster && _poster) item.poster = _poster;
+  if (!item.ano && _ano) item.ano = _ano;
+  if (!item.elenco && _elenco) item.elenco = _elenco;
+}
+
 /* ---------- detalhes pendentes (quando a chave OMDb é colocada depois) ---------- */
 async function completarDetalhes() {
   if (!chaveOmdb()) return;
   const pendentes = itens.filter((i) => !i.detalhes);
   for (const it of pendentes) {
-    const det = await buscarDetalhes(it.imdbId);
-    if (det) { it.detalhes = det; salvar(it.imdbId); }
+    const ref = refImdb(it);
+    if (!ref) continue;
+    const det = await buscarDetalhes(ref);
+    if (det) { aplicarDetalhes(it, det); salvar(it.imdbId); }
   }
   if (pendentes.length) renderLista();
 }
@@ -413,6 +441,7 @@ function importar(ev) {
       itens = [...porId.values()];
       salvar(...validos.map((d) => d.imdbId));
       renderLista();
+      completarDetalhes();
       alert(`${validos.length} título(s) importado(s).`);
     } catch {
       alert('Não foi possível ler esse arquivo de backup.');
