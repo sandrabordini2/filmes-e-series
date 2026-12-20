@@ -1,4 +1,4 @@
-import * as nuvem from './nuvem.js';
+import * as nuvem from './nuvem.js?v=6';
 
 /* ============================================================
  * Minha Estante — séries, filmes e livros
