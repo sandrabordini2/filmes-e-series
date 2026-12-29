@@ -1,6 +1,6 @@
 # Minha Estante: memória do projeto
 
-_Atualizado em 21/12/2026. Resumo de tudo o que foi feito, para continuar o trabalho em uma nova conversa._
+_Atualizado em 29/12/2026. Resumo de tudo o que foi feito, para continuar o trabalho em uma nova conversa._
 
 ## O que é
 
@@ -14,7 +14,7 @@ Site pessoal para organizar **séries, filmes e livros**: o que já vi ou li, o 
 
 - HTML5, CSS3 puro e JavaScript com ES Modules. Sem framework e sem etapa de build.
 - Firebase JS SDK 13.5.1, carregado do CDN `www.gstatic.com/firebasejs/13.5.1/`, para Authentication (login com Google) e Firestore.
-- APIs: **OMDb** (dados do IMDb para séries e filmes, exige chave) e **Open Library** (livros, sem chave).
+- APIs: **OMDb** (dados do IMDb para séries e filmes, exige chave) **Hardcover** (livros, GraphQL, com conexão da conta por OAuth) e **Open Library** (livros, sem chave, usada como reserva).
 
 ## Arquivos
 
@@ -24,10 +24,11 @@ Site pessoal para organizar **séries, filmes e livros**: o que já vi ou li, o 
 | `style.css` | Visual escuro com amarelo IMDb (`--destaque: #f5c518`), responsivo |
 | `app.js` | Toda a lógica: páginas, buscas, listas, estrelas, resumo, datas, backup e sincronização |
 | `nuvem.js` | Login com Google e leitura e gravação no Firestore |
+| `hardcover.js` | Conexão com a Hardcover (OAuth com PKCE), busca e detalhes de livros. O `CLIENT_ID` público fica aqui |
 | `firebase-config.js` | Configuração pública do projeto Firebase |
 | `README.md` | Documentação e regras do Firestore |
 
-**Cache:** `index.html` carrega `style.css?v=7` e `app.js?v=7`, e `app.js` importa `./nuvem.js?v=7`. Ao mudar qualquer um desses arquivos, aumente o número nos três lugares. Sem isso, o navegador pode juntar arquivos novos com antigos e o site quebra.
+**Cache:** `index.html` carrega `style.css?v=8` e `app.js?v=8`, e `app.js` importa `./nuvem.js?v=8` e `./hardcover.js?v=8`. Ao mudar qualquer um desses arquivos, aumente o número em todos esses lugares. Sem isso, o navegador pode juntar arquivos novos com antigos e o site quebra.
 
 ## Como funciona
 
@@ -37,8 +38,10 @@ Site pessoal para organizar **séries, filmes e livros**: o que já vi ou li, o 
   - `andamento`: Em andamento.
   - `quero`: Quero assistir, ou Quero ler.
   - Cada cartão tem um seletor "Status" para trocar de aba.
-- **Busca:** séries usam a OMDb com `type=series` e filmes com `type=movie`. Livros usam `openlibrary.org/search.json`, e a sinopse e os assuntos vêm de `/works/OL…W.json`. Quando o campo de busca fica vazio, os resultados somem.
+- **Busca:** séries usam a OMDb com `type=series` e filmes com `type=movie`. Livros usam a Hardcover quando a conta está conectada. Sem conexão, ou se ela falhar ou não achar nada, usam `openlibrary.org/search.json`; nesse caso, a sinopse e os assuntos vêm de `/works/OL…W.json`. Quando o campo de busca fica vazio, os resultados somem.
 - **Chave da OMDb:** fica no `localStorage` (`estante.omdbKey`) e, com login, também em `usuarios/{uid}` no Firestore. Ela é editada no link **⚙️ Configurações** do rodapé, que abre a janela com a chave e o backup. Essa janela abre sozinha se você buscar uma série ou filme sem chave. **A chave não fica no código**, porque o repositório é público.
+- **Hardcover:** a busca faz duas consultas em `https://api.hardcover.app/v1/graphql`: `search` (devolve os ids) e `books` (devolve os dados). A conexão é feita em ⚙️ Configurações, com escopo `read:catalog` (só leitura do catálogo). Os tokens ficam só no `localStorage` (`estante.hardcover`), nunca no código, no Firestore ou no backup; por isso, é preciso conectar em cada navegador. O acesso dura 1 semana e é renovado sozinho. Com `CLIENT_ID` vazio, a parte da Hardcover fica escondida.
+- **Livro repetido:** a busca compara também título e autor, porque o mesmo livro tem ids diferentes na Hardcover e na Open Library.
 - **Backup:** exportar e importar arquivos JSON. Na importação, o site completa pôster, ano, elenco e detalhes dos itens que vierem sem `detalhes`.
 
 ### Modelo de um item
@@ -60,7 +63,7 @@ Site pessoal para organizar **séries, filmes e livros**: o que já vi ou li, o 
 ```
 
 - `tipo` pode ser `serie`, `filme` ou `livro`.
-- Nos livros, `imdbId` é `ol-OL…W`, `elenco` guarda os autores, e os campos `link` e `paginas` são preenchidos.
+- Nos livros, `imdbId` é `hc-…` (Hardcover) ou `ol-OL…W` (Open Library), `detalhes.notaHardcover` guarda a nota média da Hardcover, `elenco` guarda os autores, e os campos `link` e `paginas` são preenchidos.
 - Temporadas de séries antológicas usam um id próprio e guardam o id do IMDb em `imdbRef`. Exemplo: `tt13207736-ed-gein` com `imdbRef: "tt13207736"`, que é a série Monster.
 - Um item sem IMDb (ex.: `manual-personas`) leva a uma busca no IMDb em vez da página do título.
 
@@ -91,6 +94,8 @@ service cloud.firestore {
 - **Firebase em vez de Supabase:** no plano gratuito, o Supabase pausa o projeto depois de uma semana sem uso.
 - **Open Library em vez de Google Books:** o Google Books sem chave recusou as buscas por excesso de uso (erro 429). Se faltarem livros brasileiros, dá para trocar para o Google Books com uma chave do projeto Firebase.
 
+- **Hardcover por OAuth, e não por token colado no site:** a documentação da Hardcover diz para nunca pedir que alguém cole o token pessoal em um site e não permite consultas com ele no navegador. O caminho indicado para sites sem servidor é o OAuth de "Single-page app". O ID do app é público e pode ficar no código.
+
 ## Dados já carregados
 
 - Arquivo `series-assistidas-2026.json`, nesta mesma pasta: 51 séries assistidas em 2026, com nota e data no dia 1º de cada mês. A importação pela janela de Configurações é feita por você, com login.
@@ -109,9 +114,11 @@ service cloud.firestore {
 6. Mover chave da OMDb e backup para uma janela de Configurações
 7. Evitar que o navegador use arquivos antigos em cache
 8. Limpar resultados quando o campo de busca é esvaziado
+9. Buscar livros na Hardcover, com a Open Library como reserva
 
 ## Pendências e ideias
 
+- **Ativar a Hardcover:** cadastrar o app em https://hardcover.app/account/developer-apps/new (tipo Single-page app, retorno `https://sandrabordini2.github.io/filmes-e-series/`, escopo `read:catalog`), colocar o Client ID em `CLIENT_ID` no `hardcover.js`, aumentar o `?v=` e testar com a conta real. Até aqui, os testes usaram respostas simuladas.
 - Confirmar que o login com Google e a gravação no Firestore funcionam depois que o Firestore foi criado em 20/12.
 - Confirmar que a importação das 51 séries funcionou.
 - Possível troca da Open Library pelo Google Books, se faltarem livros.

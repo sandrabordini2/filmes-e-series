@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<!-- Ao mudar style.css, app.js ou nuvem.js, aumente o ?v= abaixo e em app.js para o navegador não usar a versão antiga em cache. -->
+<!-- Ao mudar style.css, app.js, nuvem.js ou hardcover.js, aumente o ?v= abaixo e em app.js para o navegador não usar a versão antiga em cache. -->
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Minha Estante</title>
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
   <header class="topo">
@@ -56,7 +56,7 @@
 
   <footer class="rodape">
     <p><button id="btn-config" type="button" class="link">⚙️ Configurações</button></p>
-    <p>Séries e filmes: IMDb, via OMDb API. Livros: Open Library. Com login do Google, sua lista fica salva na nuvem (Firebase).</p>
+    <p>Séries e filmes: IMDb, via OMDb API. Livros: <span id="fonte-hardcover" hidden>Hardcover e </span>Open Library. Com login do Google, sua lista fica salva na nuvem (Firebase).</p>
   </footer>
 
   <dialog id="modal-config" class="modal" aria-labelledby="titulo-config">
@@ -69,6 +69,14 @@
         <h3>Chave da OMDb API</h3>
         <p class="dica">Necessária para buscar séries e filmes com dados do IMDb. Peça a sua grátis em <a href="https://www.omdbapi.com/apikey.aspx" target="_blank" rel="noopener">omdbapi.com/apikey.aspx</a> (plano FREE, até 1.000 consultas por dia) e ative pelo link do e-mail. Com login do Google, ela fica guardada na sua conta.</p>
         <input id="omdb-key" type="text" placeholder="ex.: a1b2c3d4" aria-label="Chave da OMDb API">
+      </section>
+      <section id="config-hardcover" hidden>
+        <h3>Hardcover (livros)</h3>
+        <p class="dica">Conecte sua conta da <a href="https://hardcover.app" target="_blank" rel="noopener">Hardcover</a> para buscar livros nela. O site só lê o catálogo, e a conexão fica guardada só neste navegador.</p>
+        <p id="hardcover-estado" class="dica" aria-live="polite"></p>
+        <div class="botoes">
+          <button id="btn-hardcover" type="button">Conectar à Hardcover</button>
+        </div>
       </section>
       <section>
         <h3>Backup</h3>
@@ -112,6 +120,6 @@
     </article>
   </template>
 
-  <script type="module" src="app.js?v=7"></script>
+  <script type="module" src="app.js?v=8"></script>
 </body>
 </html>

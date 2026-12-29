@@ -135,6 +135,7 @@ button.perigo:hover { border-color: var(--perigo); color: var(--perigo); }
 .modal h2 { margin: 0; font-size: 1.25rem; }
 .modal h3 { margin: 0 0 6px; font-size: 1rem; }
 .modal section { display: flex; flex-direction: column; gap: 8px; }
+.modal section[hidden] { display: none; }
 .modal .dica { margin: 0; color: var(--suave); font-size: .88rem; }
 .modal .botoes { display: flex; gap: 8px; flex-wrap: wrap; }
 .modal .fechar { background: none; border: none; font-size: 1.1rem; color: var(--suave); }

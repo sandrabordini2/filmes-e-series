@@ -1,13 +1,14 @@
 # 🎬 Minha Estante
 
-Site para organizar **séries, filmes e livros**: o que você já viu ou leu, o que está **em andamento** e o que **quer ver ou ler**. Séries e filmes usam dados do IMDb; livros usam a Open Library.
+Site para organizar **séries, filmes e livros**: o que você já viu ou leu, o que está **em andamento** e o que **quer ver ou ler**. Séries e filmes usam dados do IMDb; livros usam a Hardcover ou a Open Library.
 
 ## Funcionalidades
 
 - **Busca com dados do IMDb**: digite o nome (de preferência o título original ou em inglês) e veja pôster, ano e tipo.
 - **Menu com três páginas**: 📺 Séries, 🎬 Filmes e 📚 Livros (endereços `#series`, `#filmes` e `#livros`).
 - **Três listas em cada página**: Assistidos/Lidos, Em andamento e Quero assistir/ler. O status de cada item pode ser trocado a qualquer momento.
-- **Livros pela Open Library** (<https://openlibrary.org>): gratuita, sem chave, com capa, autor, ano, páginas, assuntos e sinopse.
+- **Livros pela Hardcover** (<https://hardcover.app>), quando a conta está conectada em ⚙️ Configurações: capa, autor, ano, páginas, gêneros, sinopse e nota. A conexão é por OAuth, só de leitura, e fica só no navegador. Para ativar, cadastre um app do tipo *Single-page app* em <https://hardcover.app/account/developer-apps/new> e coloque o ID (público) em `CLIENT_ID`, no `hardcover.js`.
+- **Livros pela Open Library** (sem Hardcover, ou quando ela falha ou não acha o livro) (<https://openlibrary.org>): gratuita, sem chave, com capa, autor, ano, páginas, assuntos e sinopse.
 - **Avaliação de 1 a 5 estrelas** e **breve resumo** para os assistidos (clicar de novo na mesma estrela apaga a nota).
 - **Data em que foi adicionado**, preenchida automaticamente e editável.
 - Filtros por tipo (filme/série), texto, e ordenação por data, título ou avaliação.

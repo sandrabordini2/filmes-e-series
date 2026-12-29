@@ -1,9 +1,10 @@
-import * as nuvem from './nuvem.js?v=7';
+import * as nuvem from './nuvem.js?v=8';
+import * as hardcover from './hardcover.js?v=8';
 
 /* ============================================================
  * Minha Estante — séries, filmes e livros
  * Séries e filmes: dados do IMDb via OMDb API (pelo ID "tt…").
- * Livros: Open Library (gratuita, sem chave).
+ * Livros: Hardcover, quando conectada; senão, Open Library (sem chave).
  * Lista salva na nuvem (Firebase/Firestore) quando você entra com
  * o Google; sem login, fica no localStorage do navegador.
  * ============================================================ */
@@ -29,7 +30,7 @@ const SECOES = {
     vazio: { assistido: 'Nenhum filme assistido ainda.', andamento: 'Nenhum filme em andamento.', quero: 'Nenhum filme na lista de desejos.' },
   },
   livros: {
-    tipo: 'livro', nome: 'Livros', fonte: 'openlibrary',
+    tipo: 'livro', nome: 'Livros', fonte: 'livros',
     busca: 'Busque um livro pelo título ou autor…',
     abas: { assistido: '✅ Lidos', andamento: '📖 Em andamento', quero: '⏳ Quero ler' },
     botoes: { assistido: '✅ Já li', andamento: '📖 Estou lendo', quero: '⏳ Quero ler' },
@@ -43,6 +44,7 @@ let secaoAtual = 'series';
 let abaAtual = 'assistido';
 let usuario = null; // usuário do Google logado (ou null = modo local)
 let ultimosResultados = [];
+let numeroBusca = 0; // descarta respostas de buscas antigas
 
 /* ---------- utilidades ---------- */
 const $ = (sel) => document.querySelector(sel);
@@ -161,7 +163,7 @@ async function detalhesOmdb(imdbId) {
 }
 
 /* ---------- Open Library (livros) ---------- */
-async function buscarLivros(termo) {
+async function buscarOpenLibrary(termo) {
   const campos = 'key,title,author_name,first_publish_year,cover_i,number_of_pages_median';
   const resp = await fetch(`https://openlibrary.org/search.json?q=${encodeURIComponent(termo)}&limit=20&fields=${campos}`);
   if (!resp.ok) throw new Error(`Open Library respondeu ${resp.status}`);
@@ -179,6 +181,7 @@ async function buscarLivros(termo) {
 }
 
 async function detalhesLivro(item) {
+  if (item.imdbId.startsWith('hc-')) return hardcover.detalhes(item);
   const chave = item.imdbId.replace(/^ol-/, '');
   if (!/^OL\d+W$/.test(chave)) return null;
   try {
@@ -198,6 +201,26 @@ async function detalhesLivro(item) {
   }
 }
 
+/* Busca na Hardcover quando ela está conectada. Se ela falhar ou não achar
+ * nada, usa a Open Library, para a página Livros nunca ficar sem busca. */
+async function buscarLivros(termo) {
+  let aviso = '';
+  if (hardcover.conectado()) {
+    try {
+      const res = await hardcover.buscar(termo);
+      if (res.length) return { res, fonte: 'Hardcover', aviso };
+      aviso = 'A Hardcover não encontrou esse livro.';
+    } catch (e) {
+      console.error(e);
+      aviso = e.message === 'sessao' ? 'A conexão com a Hardcover expirou. Conecte de novo em ⚙️ Configurações.'
+        : e.message === 'limite' ? 'O limite de consultas da Hardcover foi atingido por enquanto.'
+          : 'A Hardcover não respondeu agora.';
+      atualizarHardcover();
+    }
+  }
+  return { res: await buscarOpenLibrary(termo), fonte: 'Open Library', aviso };
+}
+
 async function buscarDetalhes(item) {
   if (item.tipo === 'livro') return detalhesLivro(item);
   const ref = refImdb(item);
@@ -211,6 +234,20 @@ function aplicarDetalhes(item, det) {
   if (!item.poster && _poster) item.poster = _poster;
   if (!item.ano && _ano) item.ano = _ano;
   if (!item.elenco && _elenco) item.elenco = _elenco;
+}
+
+/* Procura na lista o mesmo título. Nos livros, compara também título e autor,
+ * porque o mesmo livro tem ids diferentes na Hardcover e na Open Library. */
+function acharNaLista(r) {
+  const igual = itens.find((i) => i.imdbId === r.imdbId);
+  if (igual || r.tipo !== 'livro') return igual;
+  const chave = (l) => {
+    const n = (t) => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const autor = n((l.elenco || '').split(',')[0]);
+    return autor && `${n(l.titulo)}|${autor}`;
+  };
+  const k = chave(r);
+  return k ? itens.find((i) => i.tipo === 'livro' && chave(i) === k) : undefined;
 }
 
 /* ---------- resultados da busca ---------- */
@@ -244,7 +281,7 @@ function renderResultados(lista) {
     meta.textContent = [r.elenco && r.tipo === 'livro' ? r.elenco : '', r.ano].filter(Boolean).join(' · ');
     corpo.append(h, meta);
 
-    const existente = itens.find((i) => i.imdbId === r.imdbId);
+    const existente = acharNaLista(r);
     const botoes = document.createElement('div');
     botoes.className = 'botoes';
     if (existente) {
@@ -278,9 +315,12 @@ async function aoBuscar(ev) {
   if (!termo) return;
   const s = secao();
   const status = $('#status-busca');
+  const minhaBusca = ++numeroBusca;
   $('#resultados').innerHTML = '';
   try {
     let res;
+    let origem = '';
+    let aviso = '';
     if (s.fonte === 'omdb') {
       if (!chaveOmdb()) {
         status.textContent = 'Para buscar no IMDb, cole sua chave gratuita da OMDb em ⚙️ Configurações, no fim da página.';
@@ -291,13 +331,19 @@ async function aoBuscar(ev) {
       res = await buscarOmdb(termo, s.omdbType);
     } else {
       status.textContent = 'Buscando livros…';
-      res = await buscarLivros(termo);
+      const livros = await buscarLivros(termo);
+      res = livros.res;
+      origem = ` na ${livros.fonte}`;
+      aviso = livros.aviso ? `${livros.aviso} ` : '';
     }
+    // outra busca começou, ou a página mudou, enquanto esta carregava
+    if (minhaBusca !== numeroBusca) return;
     ultimosResultados = res;
-    status.textContent = res.length ? `${res.length} resultado(s) para “${termo}”` : `Nada encontrado para “${termo}”.`;
+    status.textContent = aviso + (res.length ? `${res.length} resultado(s) para “${termo}”${origem}` : `Nada encontrado para “${termo}”${origem}.`);
     renderResultados(res);
   } catch (e) {
     console.error(e);
+    if (minhaBusca !== numeroBusca) return;
     status.textContent = e.message === 'chave'
       ? 'A chave da OMDb não foi aceita. Confira se ela foi ativada pelo link do e-mail.'
       : 'Não foi possível buscar agora. Verifique sua conexão e tente de novo.';
@@ -306,7 +352,7 @@ async function aoBuscar(ev) {
 
 /* ---------- lista ---------- */
 async function adicionar(r, lista) {
-  if (itens.some((i) => i.imdbId === r.imdbId)) return;
+  if (acharNaLista(r)) return;
   const novo = {
     imdbId: r.imdbId,
     titulo: r.titulo,
@@ -318,7 +364,7 @@ async function adicionar(r, lista) {
     dataAdicionado: hojeISO(),
     nota: 0,
     resumo: '',
-    detalhes: null,
+    detalhes: r.detalhes || null,
   };
   if (r.link) novo.link = r.link;
   if (r.paginas) novo.paginas = r.paginas;
@@ -327,6 +373,7 @@ async function adicionar(r, lista) {
   abrirAba(lista);
   renderResultados(ultimosResultados);
 
+  if (novo.detalhes) return; // a Hardcover já traz tudo na busca
   const det = await buscarDetalhes(novo);
   if (det) {
     aplicarDetalhes(novo, det);
@@ -386,6 +433,7 @@ function textoMeta(item) {
       item.ano,
       d.genero,
       d.paginas ? `${d.paginas} páginas` : '',
+      d.notaHardcover ? `Hardcover ⭐ ${d.notaHardcover}` : '',
     ].filter(Boolean).join(' · ');
   }
   return [
@@ -521,6 +569,7 @@ function abrirSecao(nome) {
     $(`.aba[data-lista="${lst}"] .rotulo-aba`).textContent = s.abas[lst];
   });
   if (mudou) {
+    numeroBusca++;
     ultimosResultados = [];
     $('#resultados').innerHTML = '';
     $('#status-busca').textContent = '';
@@ -651,12 +700,44 @@ function iniciarConta() {
   });
 }
 
+/* ---------- Hardcover (conexão) ---------- */
+function atualizarHardcover() {
+  const ligada = hardcover.conectado();
+  $('#config-hardcover').hidden = !hardcover.configurado();
+  $('#fonte-hardcover').hidden = !hardcover.configurado();
+  $('#hardcover-estado').textContent = ligada ? '✅ Conectada neste navegador.' : 'Não conectada: a busca de livros usa a Open Library.';
+  $('#btn-hardcover').textContent = ligada ? 'Desconectar' : 'Conectar à Hardcover';
+}
+
+async function iniciarHardcover() {
+  atualizarHardcover();
+  $('#btn-hardcover').addEventListener('click', async () => {
+    if (hardcover.conectado()) {
+      await hardcover.desconectar();
+      atualizarHardcover();
+    } else {
+      await hardcover.conectar();
+    }
+  });
+  const volta = await hardcover.concluirConexao();
+  if (!volta) return;
+  abrirSecao('livros');
+  atualizarHardcover();
+  $('#status-busca').textContent = {
+    ok: '✅ Hardcover conectada. Já pode buscar seus livros.',
+    recusado: 'A conexão com a Hardcover foi cancelada. A busca continua pela Open Library.',
+    erro: 'Não foi possível conectar à Hardcover. Tente de novo em ⚙️ Configurações.',
+  }[volta];
+  if (volta === 'ok') completarDetalhes();
+}
+
 /* ---------- início ---------- */
 function iniciar() {
   $('#form-busca').addEventListener('submit', aoBuscar);
   // Campo de busca vazio: some com os resultados
   $('#campo-busca').addEventListener('input', () => {
     if ($('#campo-busca').value.trim()) return;
+    numeroBusca++;
     ultimosResultados = [];
     $('#resultados').innerHTML = '';
     $('#status-busca').textContent = '';
@@ -689,6 +770,7 @@ function iniciar() {
   abrirSecao(secaoDaUrl());
   completarDetalhes();
   iniciarConta();
+  iniciarHardcover();
 }
 
 function definirChaveOmdbInicial() {
