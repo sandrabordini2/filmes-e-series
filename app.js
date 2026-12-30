@@ -1,5 +1,5 @@
-import * as nuvem from './nuvem.js?v=8';
-import * as hardcover from './hardcover.js?v=8';
+import * as nuvem from './nuvem.js?v=9';
+import * as hardcover from './hardcover.js?v=9';
 
 /* ============================================================
  * Minha Estante — séries, filmes e livros

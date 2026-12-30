@@ -4,7 +4,7 @@
 // O CLIENT_ID é público, como a configuração do Firebase, e pode ficar no
 // código. Os tokens da conta ficam só no localStorage deste navegador: não
 // vão para o repositório, nem para o Firestore, nem para o backup.
-export const CLIENT_ID = '';
+export const CLIENT_ID = '606a0a85-9c47-4ef3-ab2a-6979f61f5104';
 
 const AUTORIZAR = 'https://hardcover.app/oauth2/authorize';
 const API = 'https://api.hardcover.app';

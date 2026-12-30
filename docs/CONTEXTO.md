@@ -1,6 +1,6 @@
 # Minha Estante: memória do projeto
 
-_Atualizado em 29/12/2026. Resumo de tudo o que foi feito, para continuar o trabalho em uma nova conversa._
+_Atualizado em 30/12/2026. Resumo de tudo o que foi feito, para continuar o trabalho em uma nova conversa._
 
 ## O que é
 
@@ -28,7 +28,7 @@ Site pessoal para organizar **séries, filmes e livros**: o que já vi ou li, o 
 | `firebase-config.js` | Configuração pública do projeto Firebase |
 | `README.md` | Documentação e regras do Firestore |
 
-**Cache:** `index.html` carrega `style.css?v=8` e `app.js?v=8`, e `app.js` importa `./nuvem.js?v=8` e `./hardcover.js?v=8`. Ao mudar qualquer um desses arquivos, aumente o número em todos esses lugares. Sem isso, o navegador pode juntar arquivos novos com antigos e o site quebra.
+**Cache:** `index.html` carrega `style.css?v=9` e `app.js?v=9`, e `app.js` importa `./nuvem.js?v=9` e `./hardcover.js?v=9`. Ao mudar qualquer um desses arquivos, aumente o número em todos esses lugares. Sem isso, o navegador pode juntar arquivos novos com antigos e o site quebra.
 
 ## Como funciona
 
@@ -115,10 +115,11 @@ service cloud.firestore {
 7. Evitar que o navegador use arquivos antigos em cache
 8. Limpar resultados quando o campo de busca é esvaziado
 9. Buscar livros na Hardcover, com a Open Library como reserva
+10. Ativar a Hardcover com o Client ID
 
 ## Pendências e ideias
 
-- **Ativar a Hardcover:** cadastrar o app em https://hardcover.app/account/developer-apps/new (tipo Single-page app, retorno `https://sandrabordini2.github.io/filmes-e-series/`, escopo `read:catalog`), colocar o Client ID em `CLIENT_ID` no `hardcover.js`, aumentar o `?v=` e testar com a conta real. Até aqui, os testes usaram respostas simuladas.
+- **Hardcover:** ativada em 30/12/2026 com o Client ID do app "Minha Estante". Falta confirmar a conexão e a busca com a conta real; os testes usaram respostas simuladas.
 - Confirmar que o login com Google e a gravação no Firestore funcionam depois que o Firestore foi criado em 20/12.
 - Confirmar que a importação das 51 séries funcionou.
 - Possível troca da Open Library pelo Google Books, se faltarem livros.
